@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://bhdjs8r0oax25"]
+
+[ext_resource type="Script" uid="uid://btcr2b7rel1tm" path="res://game.gd" id="1"]
+
+[node name="Horizon" type="Node" unique_id=1595701617]
+script = ExtResource("1")
