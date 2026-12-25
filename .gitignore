@@ -1,0 +1,8 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# Local exports, captures and engine logs
+/build/
+*.log
+export_credentials.cfg
