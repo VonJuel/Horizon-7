@@ -154,8 +154,6 @@ func back():
 		_: open("")
 
 func open(p):
-	if page in ["witness","recorder"] and p!=page and g.station.polar:
-		g.station.polar.witness.leave()
 	if p=="archive" and not session: p="paper_archive"
 	if g.life.requires_power(p) and not g.power():
 		open("")
@@ -193,9 +191,6 @@ func open(p):
 	var s=g.s
 	var title=p=="title"
 	ink=white
-	if p=="witness":
-		g.station.polar.witness.render(self)
-		return
 	var size=get_viewport().get_visible_rect().size
 	var w=488 if title else 930
 	var h=size.y if title else 624
@@ -452,11 +447,8 @@ func equipment(p):
 		"case":
 			line("Личное дело   /   07",30,gold)
 			line("Чемодан оставлен в каюте.\n\nВы — младший геофизик на одиночной вахте. После консервации нижней галереи институт вновь получил сигнал с глубины. Выясните, что фиксируют скважины.\n\nВернитесь к лифту. На задней стене кабины выберите B, затем первую дверь слева и почту ГЕОС.\n\nM   Схема станции      J   Задачи      F   Фонарь")
-		"recorder":
-			g.station.polar.witness.deck(self)
 		"shift_copy","shift_reread":
 			CACHE.slip(self)
-			preload("res://witness.gd").hint(self)
 			if g.ops.data.case_stage==1: line("В почте ГЕОС укажите время странного вызова. Премия 850 руб.",17)
 		"archive","paper_archive":
 			if p=="archive" and g.ops.data.case_stage>0:

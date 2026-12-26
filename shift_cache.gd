@@ -44,19 +44,14 @@ const PATH: Array[Vector3] = [
 	Vector3(-21.4, 0.0, -61.8),
 	SITE + Vector3(0,0,1.1),
 ]
-var second: MultiMeshInstance3D
-const NEXT: Array[Vector3] = [
-	Vector3(-33,0,-70),Vector3(-39,0,-74),Vector3(-46,0,-81),
-	Vector3(-57,0,-85),Vector3(-69,0,-94),Vector3(-79,0,-97),
-	Vector3(-90,0,-103),Vector3(-94,0,-106),Vector3(-94,0,-108.65)]
 const STEP := 0.75
 const CLEAR_R := 2.4
 
 var prints: MultiMeshInstance3D
 
 static func near_path(pos: Vector3) -> bool:
-	if pos.z> -36. or pos.z< -112. or pos.x>3. or pos.x< -97.: return false
-	return close_to(pos,PATH) or close_to(pos,NEXT)
+	if pos.z> -36. or pos.z< -73. or pos.x>3. or pos.x< -35.: return false
+	return close_to(pos,PATH)
 
 static func close_to(pos: Vector3,path:Array[Vector3]) -> bool:
 	var px := pos.x
@@ -180,7 +175,7 @@ static func mail(ui) -> void:
 	ui.line("ЧУЖАЯ СМЕНА    /    Ночной диспетчер    •    850 руб.", 17, ui.gold)
 	if s == 0:
 		ui.line("На записи с камеры у северных ворот видны свежие следы.", 17, ui.gold)
-		ui.line("Следы уходят влево, в тайгу. На правом ботинке нет каблука.", 17, ui.gold)
+		ui.line("Следы уходят влево, в тайгу.", 17, ui.gold)
 	elif s == 1:
 		ui.line("В какое время Серов принял вызов из кабины лифта?", 17, ui.gold)
 		var choices=ui.row()
@@ -189,7 +184,6 @@ static func mail(ui) -> void:
 	else:
 		ui.line("Перевёл 850 руб. Поднял чертежи. В 1974 году лифта на станции ещё не было.", 17, ui.gold)
 		ui.line("Но вызов в 02∶17 кто-то принял. Не перезванивай.", 17, ui.gold)
-	if s>0: preload("res://witness.gd").report(ui)
 	if s>0: ui.link("Посмотреть копию журнала","archive")
 
 
@@ -228,7 +222,6 @@ func update(p,_dt):
 	var fresh=g.ops.data.case_stage==0
 	var active=fresh and not g.tutorial
 	prints.visible=active and p.squall<.8
-	second.visible=not fresh and not g.ops.data.fled and p.squall<.8
 	var pulse=fmod(p.elapsed,3.4)
 	var lit=active and (pulse<.19 or (pulse>.4 and pulse<.62))
 	beacon.visible=lit
@@ -239,4 +232,4 @@ func update(p,_dt):
 		if g.opt.echoes>0. and g.ops.data.alarm<=0.: g.echoes.start("snow")
 	if prints.visible and not spotted and g.body.position.distance_to(PATH[0])<3.:
 		spotted=true
-		g.notify("Свежие следы уходят влево. У правого ботинка нет каблука.")
+		g.notify("Свежие следы уходят влево.")

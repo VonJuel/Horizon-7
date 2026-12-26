@@ -32,11 +32,6 @@ func reset(saved={}):
 	data.merge(g.SURVIVAL.DEFAULTS.duplicate(true),true)
 	data.merge(g.mind.DEFAULTS.duplicate(true),true)
 	data.case_stage=0
-	data.witness=0
-	data.asked=0
-	data.fled=false
-	data.reels=0
-	data.verdict=0
 	data.merge(saved,true)
 	pulse=0.
 	phase=0.

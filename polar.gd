@@ -20,7 +20,6 @@ var gust
 var gauge
 var sensor_text=""
 var elapsed=0.
-var witness=preload("res://witness.gd").new()
 var cache=preload("res://shift_cache.gd").new()
 
 func block(p,size,skin,repeat=Vector2.ONE,cap="snow",collision=true):
@@ -135,8 +134,6 @@ func _init(station):
 	field_site()
 	cache.build(self)
 	cache.prints=cache.trail(self,cache.PATH)
-	cache.second=cache.trail(self,cache.NEXT)
-	witness.setup(self,forest.SITES[0][0])
 	quad=preload("res://quad.gd").new(w)
 	snow()
 	wind=AudioStreamPlayer.new()
@@ -260,7 +257,6 @@ func snow():
 
 func tick(dt):
 	cache.update(self,dt)
-	witness.tick(dt)
 	elapsed+=dt
 	flakes.position=g.body.position+Vector3(-4,9,0)
 	flakes.visible=g.climate.snow>.04

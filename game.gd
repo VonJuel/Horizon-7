@@ -424,9 +424,6 @@ func interact():
 	if not is_instance_valid(target) or cooldown>0: return
 	var a=target.get_meta("action")
 	var parts=a.split("/")
-	if a in ["witness","recorder"]:
-		station.polar.witness.interact(a)
-		return
 	if not power() and life.requires_power(parts[0]): return notify("Нет питания   /   К шахте, затем по лестнице в C05")
 	if parts[0]=="expedition":
 		station.polar.forest.read_note(int(parts[1]))

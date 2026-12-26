@@ -30,8 +30,6 @@ void fragment(){
 		float arch = smoothstep(-.16,.35,p.y)*smoothstep(-.76,.43,-p.x*stamp.y);
 		float toe = length(pow(abs(vec2(p.x/.85,(p.y+.34)/.61)),vec2(1.55)))+.46*arch;
 		float heel = length(pow(abs(vec2(p.x/.72,(p.y-.67)/.30)),vec2(1.7)));
-		// The second walker has lost the heel of the right boot.
-		if(stamp.w>.5 && stamp.y>0.) heel=2.;
 		float outline = min(toe,heel)+grain*.085;
 		float edge = 1.-smoothstep(.92,1.04,outline);
 		float lugs = tread(UV.y*10.+x*.66,.28);
