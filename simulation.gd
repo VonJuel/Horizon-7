@@ -23,6 +23,7 @@ var save_prefix="user://"
 var wave_time=0.
 var tutorial=false
 const SURVIVAL=preload("res://survival.gd")
+const UPGRADES=preload("res://upgrades.gd")
 var life=SURVIVAL.new(self)
 var mind=preload("res://psyche.gd").new(self)
 var atmosphere=preload("res://ambience.gd").new(self)
@@ -82,10 +83,9 @@ func good_trace():
 	return not s.files.is_empty() and s.files[-1].day==s.day and s.files[-1].ok
 
 const FIELD_POINTS=[Vector3(3,1.2,-180),Vector3(-145,1.2,-305),Vector3(145,1.2,-305)]
-const FIELD_NAMES=["На квадроцикле к фильтру","Запишите западный сканер","Запишите восточный сканер","Вернитесь в ГЕОС"]
+const FIELD_NAMES=["На квадроцикле к фильтру","Запишите западный сканер","Запишите восточный сканер","Вернитесь в A06"]
 
 func field_next():
-	if ops.data.filter_step<3: return 0
 	for i in 2:
 		if not ops.data.field.has(i): return i+1
 	return 3
@@ -104,10 +104,7 @@ func task():
 	if not s.unpacked and not s.registered: return "A01   Оставить вещи у стола с чемоданом"
 	if not s.registered: return "B01   Войти в ГЕОС и открыть почту"
 	if s.sent: return "Отчёт отправлен. Отдых в A01 или свободное исследование"
-	if s.wells.size()<2: return "D01–03   Сверить минимум две скважины"
-	if not good_trace(): return "B02   Записать и сохранить сейсмограмму"
-	if field_next()<3: return "П   "+FIELD_NAMES[field_next()]
-	return "ГЕОС   Передать заключение в институт"
+	return ui.parcel.hint(self)
 
 func roll_event():
 	var n=rng.randi_range(0,8)
@@ -121,6 +118,9 @@ func event():
 	if n<0: return
 	if n==5 and s.day<3: n=3
 	if n in [6,7] and ops.data.attack: n=1
+	if n in [0,5] and UPGRADES.protected_from_fault(self,"grid"): return
+	if n==1 and UPGRADES.protected_from_fault(self,"pump"): return
+	if n==2 and UPGRADES.protected_from_fault(self,"vent"): return
 	var t=""
 	match n:
 		0:
@@ -168,7 +168,8 @@ func simulate(dt):
 	incidents.tick(dt)
 	if s.gen:
 		var old_fuel=s.fuel
-		s.fuel=maxf(0.,s.fuel-dt*.125)
+		var consumption := .125 * (1.0 - .1 * UPGRADES.level(self,"gen"))
+		s.fuel=maxf(0.,s.fuel-dt*consumption)
 		if s.fuel<=0.:
 			life.trip("Бак пуст. Станция обесточена")
 		elif old_fuel>20. and s.fuel<=20.:

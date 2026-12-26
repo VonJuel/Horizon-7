@@ -345,7 +345,9 @@ func _input(e):
 		match k:
 			KEY_C: smoke_break()
 			KEY_G:
-				if is_instance_valid(target) and target is RigidBody3D: props.grab(target)
+				if is_instance_valid(target) and target.get_meta("action","")=="packing":
+					ui.parcel.insert(self)
+				elif is_instance_valid(target) and target is RigidBody3D: props.grab(target)
 				else: notify("G   Наведитесь на свободный предмет")
 			KEY_E,KEY_R:
 				if k==KEY_R and is_instance_valid(target) and target.get_meta("action","")=="quad":
@@ -433,7 +435,7 @@ func interact():
 	if a=="quad":
 		station.polar.quad.seat()
 		return
-	if parts[0] in ["field_filter","scan"]:
+	if parts[0]=="field_filter":
 		if station.polar.quad.bike.position.distance_to(target.position)>18.:
 			return notify("Нужен комплект с квадроцикла. Припаркуйтесь в радиусе 18 м.")
 	if a=="seat":
@@ -461,6 +463,7 @@ func interact():
 		await get_tree().create_timer(.19).timeout
 		if ui.page!="" or not is_instance_valid(current) or current.position.distance_to(body.position)>4.2: return
 	match parts[0]:
+		"packing","outbox": ui.parcel.interact(ui,a)
 		"shift_cache":
 			if ops.data.case_stage==0:
 				ops.data.case_stage=1
@@ -674,6 +677,7 @@ func _process(dt):
 	arms.animate(self,dt,bracing)
 	mind.radio.tick(self,dt)
 	psx.update(self,dt)
+	ui.parcel.tick(ui,dt)
 	ui.update_hud()
 
 
@@ -827,7 +831,7 @@ func run_tests():
 	await get_tree().create_timer(.45).timeout
 	await capture_frame("beam")
 	arms.animate(self,.015,false)
-	var rig_ok=arms.visible and arms.lamp.visible and arms.skeleton.get_bone_count()>=29
+	var rig_ok=arms.visible and arms.lamp.visible and arms.skeleton.get_bone_count()==47 and arms.skeleton.find_bone("Index.3.R_end")>=0 and arms.skeleton.find_bone("Thumb.3.L_end")>=0
 	var fingers=arms.joints[1].fingers
 	var index_tip=arms.rig*arms.skeleton.get_bone_global_pose(fingers[0][2]).origin
 	var pinky_tip=arms.rig*arms.skeleton.get_bone_global_pose(fingers[3][2]).origin
@@ -864,24 +868,24 @@ func run_tests():
 		ui.open(p)
 		if p in ["cctv","pc"]: await capture_frame(p)
 	ui.open("scope")
-	ui.setting("online",true)
-	ui.setting("sensor",true)
-	ui.setting("filter",true)
-	ui.setting("band",0 if s.freq<=4 else 1)
+	ui.parcel.start(ui)
+	ui.parcel.tick(ui,5.)
 	await capture_frame("scope")
-	ui.record()
-	ui.save_trace()
-	ui.copy_disk()
-	ui.read_disk()
-	ui.submit(s.origin)
-	if s.sent: push_error("Missing field records")
+	ui.parcel.confirm(ui,s.origin)
+	if s.sent: push_error("Premature report")
 	ui.open("field_filter")
 	for i in 3: ui.service_filter()
 	for i in 2:
 		ui.index=i
 		ui.open("scanner")
 		ui.log_scan()
-	ui.submit(s.origin)
+	ui.open("")
+	ui.travel(0)
+	ui.parcel.insert(self)
+	ui.parcel.interact(ui,"packing")
+	ui.parcel.sign_sheet(ui)
+	for i in 2: ui.parcel.interact(ui,"packing")
+	ui.parcel.interact(ui,"outbox")
 	print("report ",s.reports," wells ",s.wells," trace ",s.files[0].data.size()," ok ",s.files[0].ok)
 	discard()
 	save_slot("quick")
@@ -1003,6 +1007,7 @@ func run_tests():
 
 func next_day():
 	tracks.clear()
+	ui.acoustic.sleep_shift(self)
 	super.next_day()
 
 func outdoors():

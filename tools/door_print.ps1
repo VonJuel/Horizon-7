@@ -40,5 +40,16 @@ for ($i=0; $i -lt 24; $i++){
 }
 $img.Save((Join-Path $root 'assets/industrial/door_ink.png'),[Drawing.Imaging.ImageFormat]::Png)
 $context.Dispose()
+$img.Dispose()
+$img=[Drawing.Bitmap]::new(384,256)
+$context=[Drawing.Graphics]::FromImage($img)
+$context.Clear([Drawing.Color]::Black)
+$context.SmoothingMode=[Drawing.Drawing2D.SmoothingMode]::AntiAlias
+Write-Stencil 'УПАКОВКА' 128 64 216 53
+Write-Stencil '01' 320 64 101 64
+Write-Stencil 'ОТПРАВКА' 128 192 216 53
+Write-Stencil '02' 320 192 101 64
+$img.Save((Join-Path $root 'assets/industrial/parcel_ink.png'),[Drawing.Imaging.ImageFormat]::Png)
+$context.Dispose()
 $family.Dispose()
 $img.Dispose()

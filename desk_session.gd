@@ -127,7 +127,7 @@ func sync_ui():
 		last=key
 		cash.text=str(d.cash)+" руб."
 		pending.text=g.ops.pending()
-		for id in ["orders","account","brief","stats","sent","files","report","monitor"]:
+		for id in ["orders","account","brief","stats","sent","files","report","monitor","upgrades"]:
 			if states.has(id): ui.render_app(id)
 	if states.has("monitor"):
 		states.monitor.diagnostics.text=ui.status()+"\n"+g.life.climate_text()

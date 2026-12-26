@@ -18,12 +18,15 @@ var opened=false
 var in_room=false
 var zone
 var base
+var parcel
 var gate
 var settled=0.
 const TRAVEL=3.25
 
 func _init(station,x,z):
 	world=station
+	parcel=preload("res://parcel_mesh.gd").new(world,x,z)
+	parcel.sync(world.g.ops.data.parcel_stage)
 	g=world.g
 	var f=world.finish
 	base=Vector3(x-.84,0,z+5.88)
@@ -99,6 +102,7 @@ func unload(i):
 	return false
 
 func tick(dt):
+	if g.ops.data.parcel_stage==4: parcel.carry()
 	if g.was_menu or not g.power(): return
 	var p=g.body.position
 	var near=p.x>1.88 and p.z< -22. and p.z> -34.

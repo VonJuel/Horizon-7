@@ -3,12 +3,14 @@ var g
 var page=""
 const DRIVE=preload("res://vent_drive.gd")
 const CACHE=preload("res://shift_cache.gd")
+var parcel=preload("res://parcel.gd").new()
+var acoustic=preload("res://acoustic.gd").new()
 var thermometer
 var diagnostics
 var well_ready=false
 var adventure
 var desktop=preload("res://desktop.gd").new()
-var live=["archive","rpg","arcade","chat","pc","mail","monitor","scope","files","report","account","orders","sent","shell","cctv","stats","brief"]
+var live=["archive","rpg","arcade","chat","pc","mail","monitor","scope","files","report","account","orders","sent","shell","cctv","stats","brief","acoustic","upgrades"]
 var index=0
 var base
 var col
@@ -48,6 +50,7 @@ func setup(game):
 	base.theme=theme
 
 func update_hud():
+	acoustic.tick(self)
 	overlay.update(self)
 	if is_instance_valid(mind_label):
 		mind_label.text="СПОКОЙСТВИЕ  %d%%     /     РАССУДОК  %d%%"%[100.-g.s.stress,g.ops.data.sanity]
@@ -167,6 +170,7 @@ func open(p):
 		elif p==session.active: render_app(p)
 		else: launch_program(p)
 		return
+	parcel.remaining=0.
 	session=null
 	thermometer=null
 	diagnostics=null
@@ -348,6 +352,7 @@ func open(p):
 			if not g.ops.data.cart.is_empty(): line(g.ops.eta(),17,gold)
 			field_summary()
 			for k in s.wells: line("D0%d    %.2f °C    %.2f мм"%[k+1,s.wells[k][0],s.wells[k][1]],16)
+			if not g.ops.data.samples.is_empty(): line(acoustic.summary(g),16,gold)
 			line("Личные записи",17,gold)
 			var diary=TextEdit.new()
 			col.add_child(diary)
@@ -495,6 +500,7 @@ func equipment(p):
 					button("Снять кожух и начать ремонт" if g.ops.data.vent_stage==0 else "Продолжить ремонт",DRIVE.isolate.bind(g),null,s.bag[5]>0,"repair")
 					return
 			button("Остановить" if s[p] else {"grid":"Заменить предохранитель","gen":"Запустить","pump":"Подтянуть муфту ключом"}[p],repair.bind(p),null,p!="gen" or s.fuel>0.,"repair")
+		"packing": parcel.form(self)
 		"well":
 			line("Деформометр   /   D0"+str(index+1),27,gold)
 			well_ready=g.life.well_fault()==""
@@ -518,12 +524,8 @@ func equipment(p):
 			var sample=g.sample(index)
 			line("Порода   %.2f °C     •     Смещение   %.2f мм"%sample)
 			if s.previous.has(index): line("Прошлая запись   %.2f °C     •     %.2f мм"%s.previous[index])
-			line("Эталон 10.00 мВ    /    На выходе %.2f мВ"%(10+s.offset[index]*.25))
-			var r=row()
-			button("− 0.25 мВ",calibrate.bind(-1),r,true,"minus")
-			button("+ 0.25 мВ",calibrate.bind(1),r,true,"plus")
-			button("Внести в журнал",measure,null,s.offset[index]==0 and g.power() and not s.failure,"measure")
-			line("Выровняйте выход по эталону. Для записи нужна исправная линия.",16)
+			button("Снять замер и записать звук",measure,null,g.power() and not s.failure and g.ops.data.parcel_stage==0,"measure")
+			line("Автокалибровка   /   Все записи бура попадут на одну дискету с замерами.",17,gold)
 		"rpg","arcade":
 			adventure=preload("res://lighthouse.gd").new() if p=="rpg" else preload("res://forest_guard.gd").new()
 			col.add_child(adventure)
@@ -531,6 +533,8 @@ func equipment(p):
 		"chat": g.mind.radio.show_chat(self)
 		"mast": g.mind.radio.cabinet(self)
 		"account": account_page()
+		"acoustic": acoustic.render(self)
+		"upgrades": preload("res://upgrades.gd").render(self)
 		"cold":
 			line("ШЛЮЗ    /    "+g.climate.summary(),21,gold)
 			line("На вас сейчас — "+clothing()+". Без полного комплекта вы замёрзнете. В тамбуре есть шкаф с двумя жёлтыми полосами.")
@@ -558,13 +562,11 @@ func equipment(p):
 			var step=g.ops.data.filter_step
 			line(g.life.filter_text(),17,gold)
 			line("ПОЛИГОН    /    Блок продувки",26,gold)
-			line(["Воздухозаборник обледенел. Оба сканера остановлены.","Кассета снята. В складках сетки плотно набит снег.","Сетка чистая. Верните кассету в гнездо.","Давление в норме. Снимите показания на двух постах с антеннами."][step])
+			line(["Воздухозаборник обледенел. Сканеры работают автономно.","Кассета снята. В складках сетки плотно набит снег.","Сетка чистая. Верните кассету в гнездо.","Давление в норме. Снимите показания на двух постах с антеннами."][step])
 			if step<3: button(["Снять кассету","Очистить фильтр от наледи","Вернуть кассету в гнездо"][step],service_filter,null,true,"service")
 		"scanner":
 			line("ПОЛИГОН    /    "+["01    ЗАПАД","02    ВОСТОК"][index],26,gold)
-			if g.ops.data.filter_step<3:
-				line("Нет продувки. Очистите фильтр на поляне к северу от ворот.",20,"ff9374")
-			elif g.ops.data.field.has(index):
+			if g.ops.data.field.has(index):
 				line("Замер внесён в журнал    /    J",20,"82e6bb")
 				line(g.ops.data.field[index])
 			else:
@@ -604,9 +606,11 @@ func equipment(p):
 			s.registered=true
 			if s.failure: line("АВАРИЯ   /   Обрыв линии D. В C01 возьмите предохранитель из серой картотеки и замените его в щите. Скважины ждут основную линию.",18,gold)
 			line("ВХОДЯЩИЕ    /    НИИ ПГ    •    Вахта "+str(s.day),24)
+			acoustic.mail(self)
 			if not g.tutorial: CACHE.mail(self)
 			line(["Доступ подтверждён. Нужна фоновая запись для повторного запуска линии.","Участились низкие частоты. Исключите наводку двигателя.","Сравните сигнал с делом 17 в архиве B03.","Увеличилось смещение. Контролируйте поправку датчиков.","Если внизу вода, сначала запустите откачку.","Контракт можно продлить. Сохраняйте копии на дискете."][min(5,int((s.day-1)/5))])
-			line("Снимите две точки D, отстройте ноль по эталону. В ГЕОС включите прибор, проверьте датчик, выберите полосу для "+str(s.freq)+" Гц. Сохраните запись. У шлюза сядьте на квадроцикл. Довезите полевой комплект до каждого прибора. Очистите фильтр на северной поляне и запишите показания обоих сканеров. Вернитесь в ГЕОС за отчётом.")
+			line("На двух скважинах D снимите замеры со звуком. В «Сейсмографе» запишите 5 секунд и выберите явление. Добавьте оба уличных сканера. Порядок свободный.")
+			line("A06   /   G у коробки, затем E — подписать лист, закрыть и взять. Сдайте в соседнее окно клавишей E.",17,gold)
 			line("Пачки с паузами — движение пород. Ровный непрерывный тон — наводка. Питание и насосы обслуживаются в C.",18,gold)
 			link("От начальника смены   /   "+g.ops.title(),"brief")
 		"monitor":
@@ -619,46 +623,13 @@ func equipment(p):
 			for t in s.history.slice(-3): line(t,15)
 		"orders":
 			orders_page()
-		"scope":
-			var graph=preload("res://graph.gd").new()
-			graph.g=g
-			col.add_child(graph)
-			graph.custom_minimum_size.y=160
-			var r=row()
-			button("Питание "+yn(s.online),setting.bind("online",not s.online),r,true,"online")
-			button("Датчик "+("✓" if s.sensor else " / тест"),setting.bind("sensor",true),r,s.online,"sensor")
-			button("Канал "+str(s.channel+1),setting.bind("channel",1-s.channel),r)
-			r=row()
-			button("Усиление ×"+str(s.gain),setting.bind("gain",s.gain%3+1),r,true,"gain")
-			button(["1–4 Гц","5–9 Гц"][s.band],setting.bind("band",1-s.band),r,true,"band")
-			button("Фильтр "+yn(s.filter),setting.bind("filter",not s.filter),r,true,"filter")
-			line("Пик %d Гц    /    Шум %.2f    /    Окно 3 с    /    %.2f мВ"%[s.freq,.02 if s.filter else .26,s.amplitude*s.gain],17)
-			line("Держите пик в полосе и амплитуду до 1 мВ. Смена настройки очищает буфер.",16,gold)
-			r=row()
-			button("Записать 3 с",record,r,s.online and s.sensor,"record")
-			button("Сохранить трассу",save_trace,r,not s.trace.is_empty(),"save_trace")
+		"scope": parcel.screen(self)
 		"files":
-			line("Локальный архив    /    "+str(s.files.size())+"     A∶   "+str(s.disk.size()))
-			for file in s.files.slice(-6): line("Г7_%03d    /    канал %d    %d Гц    %.2f мВ     %s"%[file.day,file.channel+1,file.freq,file.peak,"годна" if file.ok else "брак"],17)
-			button("Скопировать последнюю на A∶",copy_disk,null,s.bag[6]>0 and not s.files.is_empty())
-			button("Прочесть A∶",read_disk,null,s.bag[6]>0 and not s.disk.is_empty())
+			parcel.screen(self,false)
+			for file in s.files.slice(-6): line("Г7_%03d    /    канал %d    %d Гц    %.2f мВ"%[file.day,file.channel+1,file.freq,file.peak],17)
 		"report":
-			var ok=g.good_trace()
-			field_summary()
-			line("Сводка № %03d     /     Точек %d     /     Трасса %s"%[s.day,s.wells.size(),"готова" if ok else "нужна годная запись"],21)
-			for k in s.wells: line("D0%d     %.2f °C     %.2f мм"%[k+1,s.wells[k][0],s.wells[k][1]])
-			if g.tutorial and ok and not s.sent:
-				var saved=preload("res://graph.gd").new()
-				saved.g=g
-				saved.samples=s.files[-1].data
-				col.add_child(saved)
-				saved.custom_minimum_size.y=114
-			line("Укажите источник сигнала. За верный ответ +1000 руб. Одна попытка.",17,gold)
-			for i in 2: button(["Геологическое событие","Техническая наводка"][i],submit.bind(i),null,ok and g.field_next()==3 and not s.sent and s.wells.size()>=2 and s.registered and not s.failure and s.vent,"choice"+str(i))
-			if not s.registered: line("Сначала откройте почту.")
-			if s.failure: line("Восстановите линию скважин в C01.")
-			if not s.vent: line("Для отправки восстановите вытяжку в C04.",17,gold)
-			if s.sent: line(s.reports[-1])
+			parcel.screen(self)
+			line("Подтверждённое явление — 1000 руб. За остальные замеры — 500 руб. Сдача в A06.",16)
 		"stats":
 			line("ОТЧЁТНОСТЬ    /    "+str(s.day)+" сут.",24)
 			line("Передано заключений   %d     •     Подтверждено   %d\nТрасс в архиве   %d     •     Событий   %d"%[s.reports.size(),s.score,s.files.size(),s.history.size()])
@@ -771,46 +742,17 @@ func calibrate(n):
 	g.s.offset[index]=clamp(g.s.offset[index]+n,-20,20)
 	open(page)
 func measure():
-	if g.life.well_fault()!="" or g.s.offset[index]!=0: return
+	if g.life.well_fault()!="" or g.ops.data.parcel_stage!=0 or not g.power() or g.s.failure: return
+	g.s.offset[index]=0
 	g.s.wells[index]=g.sample(index)
+	acoustic.capture(g,index)
+	parcel.update_disk(g)
 	g.play("ok")
 	open("")
-	g.notify("Данные внесены   /   J")
+	g.notify("Замер и звук №%03d сохранены"%g.ops.data.samples.size())
 func setting(key,v):
 	g.s.trace=[]
 	change(key,v)
-func record():
-	var s=g.s
-	s.trace=[]
-	for i in 360: s.trace.append(g.signal_at(g.wave_time-3+i/120.))
-	s.record={"day":s.day,"channel":s.channel,"freq":s.freq,"peak":s.amplitude*s.gain,"ok":(s.freq<=4)==(s.band==0) and s.filter and s.amplitude*s.gain<=1.,"data":s.trace}
-	open(page)
-func save_trace():
-	g.s.files.append(g.s.record.duplicate(true))
-	open("files")
-func copy_disk():
-	g.s.disk.append(g.s.files[-1].duplicate(true))
-	open(page)
-func read_disk():
-	g.s.files.append(g.s.disk[-1].duplicate(true))
-	open(page)
-func submit(i):
-	var s=g.s
-	if s.sent or g.field_next()!=3 or not g.power() or s.wells.size()<2 or not s.vent: return
-	s.sent=true
-	if i==s.origin:
-		s.score+=1
-		g.ops.post(1000,"Подтверждённый отчёт")
-	s.reports.append("День %02d    %s    /    %s"%[s.day,["Сдвиг","Наводка"][i],"подтверждено   +1000 руб." if s.origin==i else "вывод отклонён"])
-	s.reports[-1]+="\n"+g.ops.data.field[0]+"    •    "+g.ops.data.field[1]
-	s.outage=true
-	g.station.refresh()
-	g.play("ok")
-	open("sent")
-
-
-
-
 func show_item():
 	col.add_child(item_view(266))
 	line("Вращение   /   удерживайте левую кнопку мыши",16,gold)
@@ -1022,6 +964,7 @@ func orders_page():
 	var actions=row()
 	button("Отмена   /   вернуть %d руб."%ops.data.paid,clear_order,actions,n>0,"cancel_order")
 	link("Кошелёк","account",actions)
+	link("Улучшения","upgrades",actions)
 	var r
 	for i in ops.PACK.size():
 		if i%2==0: r=row()
@@ -1120,8 +1063,9 @@ func scan_value():
 func log_scan():
 	if not g.power(): return
 	var d=g.ops.data
-	if page!="scanner" or d.filter_step!=3 or d.field.has(index): return
+	if page!="scanner" or d.field.has(index): return
 	d.field[index]=scan_value()
+	parcel.update_disk(g)
 	g.play("ok")
 	open("scanner")
 
@@ -1248,6 +1192,7 @@ func account_page():
 	var r = row()
 	link("Наряд", "brief", r)
 	link("Снабжение", "orders", r)
+	link("Улучшения", "upgrades", r)
 	line("ПОСЛЕДНИЕ ОПЕРАЦИИ", 17, gold)
 	if g.ops.data.ledger.is_empty(): line("Аванс за вахту   +1200 руб.",17)
 	for entry in g.ops.data.ledger:

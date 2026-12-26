@@ -38,6 +38,20 @@ func _draw() -> void:
 		"chat": _chat()
 		"shell": _shell()
 		"account": _account()
+		"acoustic":
+			_box(2, 3, 9, 9, Y)
+			_px(5, 12, 3, 8, D)
+			for i in 3: _ln(4, 15+i*3, 9, 12+i*3, K, 1.4)
+			for i in 6:
+				var h=[2,5,8,3,6,2][i]
+				_px(12+i*2,12-h,1,h*2,V)
+		"upgrades":
+			_box(2, 9, 18, 12, D)
+			_box(6, 5, 10, 6, G)
+			_px(3, 11, 16, 3, Y)
+			_px(9, 12, 4, 5, K)
+			_px(17, 4, 3, 10, V)
+			for i in 5: _px(18-i,2+i,1+2*i,1,V)
 
 func _px(x: int, y: int, w: int, h: int, c: Color) -> void:
 	draw_rect(Rect2(x, y, w, h), c)

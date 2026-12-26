@@ -10,7 +10,6 @@ var key_light=DirectionalLight3D.new()
 var rim=DirectionalLight3D.new()
 var field=Environment.new()
 var joints=[]
-var jacket
 var bind=[]
 var sleeves=[]
 var held_item
@@ -44,7 +43,7 @@ var grip_weight=0.
 var load_factor=0.
 
 # Flexion of each finger from knuckle to fingertip around the torch barrel.
-const FLASH_WRAP=[[.81,1.03,.88],[.77,.99,.93],[.68,1.04,.94],[.51,.90,.93]]
+const FLASH_WRAP=[[.68,1.10,1.09],[.70,1.12,1.08],[.60,1.18,1.10],[.48,1.13,1.12]]
 const FLASH_THUMB_SWING=[.74,-.43,-.91]
 const FLASH_THUMB_BEND=[.19,.61,-.42]
 
@@ -73,30 +72,25 @@ func setup():
 	rim.rotation_degrees=Vector3(-18,145,0)
 	rim.light_color=Color("adc6d4")
 	rim.light_energy=.46
-	var model=preload("res://assets/field_arms.fbx").instantiate()
-	# Only the deform rig drives the supplied mesh. Keep our FPS camera.
-	model.get_node("Camera").free()
-	model.get_node("metarig").free()
+	var model=preload("res://assets/fps_hands_psx.glb").instantiate()
 	view.add_child(model)
-	skeleton=model.get_node("rig/Skeleton3D")
+	skeleton=model.get_node("FieldRig/Skeleton3D")
 	skeleton.reset_bone_poses()
 	rig=skeleton.global_transform
-	var mesh=skeleton.get_node("Arm1")
-	mesh.extra_cull_margin=2.
-	jacket=mesh.mesh.surface_get_material(0).duplicate()
-	mesh.set_surface_override_material(0,jacket)
-	jacket.albedo_color=Color("4d5a47")
+	for mesh in skeleton.find_children("*","MeshInstance3D",true,false):
+		mesh.extra_cull_margin=2.
+		mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var skin=mesh.get_active_material(0).duplicate()
+		skin.texture_filter=BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		skin.roughness=.83
+		mesh.material_override=skin
 	for i in skeleton.get_bone_count(): bind.append(rig*skeleton.get_bone_global_rest(i).origin)
 	for side in [".L",".R"]:
-		var joint={}
-		for n in ["shoulder","upper_arm","forearm","hand"]:
-			joint[n]=skeleton.find_bone("DEF-"+n+side)
-		joint.palms=[]
-		for k in 4: joint.palms.append(skeleton.find_bone("DEF-palm.0"+str(k+1)+side))
+		var joint={"upper_arm":skeleton.find_bone("Upper"+side),"forearm":skeleton.find_bone("Fore"+side),"hand":skeleton.find_bone("Hand"+side)}
 		joint.fingers=[]
-		for n in ["f_index","f_middle","f_ring","f_pinky","thumb"]:
+		for n in ["Index","Middle","Ring","Little","Thumb"]:
 			var chain=[]
-			for k in 3: chain.append(skeleton.find_bone("DEF-"+n+".0"+str(k+1)+side))
+			for k in 3: chain.append(skeleton.find_bone(n+"."+str(k+1)+side))
 			joint.fingers.append(chain)
 		joint.upper=rest(joint.upper_arm).distance_to(rest(joint.forearm))
 		joint.lower=rest(joint.hand).distance_to(rest(joint.forearm))
@@ -104,7 +98,8 @@ func setup():
 		var across=rest(joint.fingers[0][0])-rest(joint.fingers[3][0])
 		joint.hand_frame=frame(along,across)
 		joints.append(joint)
-		var anchor=Node3D.new()
+		var anchor=preload("res://work_sleeve.gd").new()
+		anchor.setup(joint.lower)
 		view.add_child(anchor)
 		sleeves.append(anchor)
 	view.add_child(lamp)
@@ -112,8 +107,8 @@ func setup():
 	make_cigarette()
 	# The watch rides on the left sleeve even while the hands are down.
 	sleeves[0].add_child(watch)
-	watch.position=Vector3(0,-.086,.059)
-	watch.basis=Basis(Vector3.UP,Vector3.LEFT,Vector3.BACK).scaled(Vector3.ONE*.59)
+	watch.position=Vector3(0,-.037,.055)
+	watch.basis=Basis(Vector3.UP,Vector3.LEFT,Vector3.BACK).scaled(Vector3.ONE*.55)
 	view.add_child(wrench)
 	view.add_child(fuse)
 	for j in [-1,0,1]:
@@ -269,21 +264,24 @@ func pose(i,wrist,direction,up,curl):
 	var extend=smoothstep(.34,.55,-wrist.z)
 	var shoulder=Vector3(.215*side,-.276+.018*extend,.045-.047*extend)
 	var arm=wrist-shoulder
-	var length=min(arm.length(),j.upper+j.lower-.001)
+	var length=clampf(arm.length(),absf(j.upper-j.lower)+.001,j.upper+j.lower-.001)
 	var axis=arm.normalized()
 	var pole=Vector3(side*.45,-1,.12)
 	if i==0: pole=pole.lerp(Vector3(-1,.6,-.65),smoothstep(0.,1.,lifted))
 	var along=(j.upper*j.upper-j.lower*j.lower+length*length)/(2.*length)
-	var elbow=shoulder+axis*along+pole.slide(axis).normalized()*sqrt(max(0.,j.upper*j.upper-along*along))
+	var lateral=pole.slide(axis)
+	if lateral.length_squared()<.0001: lateral=Vector3.BACK.slide(axis)
+	var elbow=shoulder+axis*along+lateral.normalized()*sqrt(max(0.,j.upper*j.upper-along*along))
 	wrist=shoulder+axis*length
 	sleeves[i].position=wrist
 	var axis_arm=(wrist-elbow).normalized()
 	var top=Vector3(.12,.93,.38).lerp(Vector3.BACK,smoothstep(0.,1.,lifted) if i==0 else 0.)
-	var face=top.slide(axis_arm).normalized()
+	var face=top.slide(axis_arm)
+	if face.length_squared()<.0001: face=Vector3.RIGHT.slide(axis_arm)
+	face=face.normalized()
 	sleeves[i].basis=Basis(axis_arm.cross(face),axis_arm,face)
 	var upper=Basis(Quaternion((rest(j.forearm)-rest(j.upper_arm)).normalized(),(elbow-shoulder).normalized()))
 	var lower=Basis(Quaternion((rest(j.hand)-rest(j.forearm)).normalized(),(wrist-elbow).normalized()))
-	pose_bone(j.shoulder,shoulder+upper*(rest(j.shoulder)-rest(j.upper_arm)),upper)
 	pose_bone(j.upper_arm,shoulder,upper)
 	pose_bone(j.forearm,elbow,lower)
 	var target=frame(direction,up)
@@ -291,11 +289,9 @@ func pose(i,wrist,direction,up,curl):
 	# so the lens, tail switch and fingers travel together throughout the draw.
 	var reverse_grip=i==1 and lamp.visible
 	if reverse_grip:
-		lamp.transform=Transform3D(Basis(target.z,target.x,target.y*.87),wrist+target*Vector3(.032,-.055,.085))
+		lamp.transform=Transform3D(Basis(target.z,target.x,target.y*.87),wrist+target*Vector3(.040,-.037,.102))
 	var rot=target*j.hand_frame.inverse()
 	pose_bone(j.hand,wrist,rot)
-	for palm in j.palms:
-		pose_bone(palm,wrist+rot*(rest(palm)-rest(j.hand)),rot)
 	# Move each proximal phalanx with the palm, then bend each successive
 	# knuckle from its parent's transformed tip, preserving segment lengths.
 	for digit in 5:
@@ -303,7 +299,17 @@ func pose(i,wrist,direction,up,curl):
 		var point=wrist+rot*(rest(chain[0])-rest(j.hand))
 		var bend=rot
 		var pinch=digit==4
+		# Close the natural finger spread before wrapping a cylindrical grip.
+		if not pinch:
+			var close=1. if reverse_grip else smoothstep(.08,.64,curl)
+			if digit==0: close*=1.-point_weight
+			var axis_digit=(rot*(rest(chain[1])-rest(chain[0]))).normalized()
+			var align=Quaternion(axis_digit,target.z)
+			bend=Basis(Quaternion.IDENTITY.slerp(align,close*.94))*rot
 		var amount=curl*[.69,.91,1.,1.09,.48][digit]
+		# Fingers settle in succession as the grip closes.
+		if not reverse_grip and not pinch and motion in ["pick","grab","door","collect"]:
+			amount+=.09*sin(PI*reach)*sin(PI*reach-digit*.42)
 		if digit==0 and i==action_side: amount=lerpf(amount,-.16,point_weight)
 		if i==0 and cigarette.visible and digit<2: amount=-.22
 		if i==0 and digit==0: amount+=.20*smoothstep(0.,1.,lifted)
@@ -334,7 +340,7 @@ func animate(g,dt,bracing):
 	var coat=(g.ops.data.outfit&1)!=0
 	if winter!=coat:
 		winter=coat
-		jacket.albedo_color=Color("b56132" if coat else "4d5a47")
+		for sleeve in sleeves: sleeve.wear(coat)
 	var pace=Vector2(g.body.velocity.x,g.body.velocity.z).length()
 	var ease=1.-exp(-dt*12.)
 	var props=g.station.props
@@ -464,8 +470,11 @@ func animate(g,dt,bracing):
 			wrist+=Vector3(.045,-.041,.049)*4.*carry*(1.-carry)
 			var draw=1.-carry
 			var tilt=Basis(Vector3.RIGHT,-.52*draw+swing*.6+settle+sway.y)*Basis(Vector3.UP,sway.x+.15*draw)
-			up=tilt*Vector3(.54,.575,.62).normalized()
-			forward=(tilt*Vector3(-.57,.82,-.12)).rotated(up,.07)
+			var grip_up=tilt*Vector3(.54,.575,.62).normalized()
+			var grip_frame=frame((tilt*Vector3(-.57,.82,-.12)).rotated(grip_up,.07),grip_up)
+			var drawn=frame(forward,up).slerp(grip_frame,smoothstep(.0,.48,raise_light))
+			up=drawn.y
+			forward=drawn.z
 		if i==0:
 			cigarette.visible=g.smoking>0. and not holding and brace<.1 and reach<.04
 			if cigarette.visible:
@@ -480,13 +489,14 @@ func animate(g,dt,bracing):
 				smoke.emitting=true
 			else: smoke.emitting=false
 		if i==0 and reading>0.:
-			wrist=wrist.lerp(Vector3(.048,.016+settle,-.264),reading)
+			wrist=wrist.lerp(Vector3(.012,.006+settle,-.285),reading)
 			var arc_scale=.36 if fixing and reach>0. else 1.
 			wrist+=Vector3(-.051,.05,-.096)*4.*reading*(1.-reading)*arc_scale
 			var rotate_watch=smoothstep(.12,.93,lifted)
-			forward=forward.lerp(Vector3(1.,-.05,-.22),rotate_watch)
-			up=up.lerp(Vector3(-.05,.96,.12),rotate_watch)
-			curl=lerpf(curl,.90,reading)
+			var read_frame=frame(forward,up).slerp(frame(Vector3(.86,-.16,-.48),Vector3(.06,-1.,.23)),rotate_watch)
+			forward=read_frame.z
+			up=read_frame.y
+			curl=lerpf(curl,.63,reading)
 		pose(i,wrist,forward,up,curl)
 		if i==0 and cigarette.visible:
 			var index=rig*skeleton.get_bone_global_pose(joints[0].fingers[0][2]).origin

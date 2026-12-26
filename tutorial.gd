@@ -12,7 +12,8 @@ const DESTINATIONS={
 	"well/0":[5,"D01","Измерьте первую скважину","цилиндр с голубой лампой",Vector3(-6,1.36,-7.46)],
 	"well/1":[6,"D02","Измерьте вторую скважину","цилиндр с голубой лампой",Vector3(6,1.36,-7.46)],
 	"scope":[7,"B02","Запишите сигнал","компьютер ГЕОС",Vector3(6,1.12,-8.65)],
-	"report":[8,"B02","Отправьте отчёт","компьютер ГЕОС",Vector3(6,1.12,-8.65)],
+	"packing":[8,"A06","Упакуйте дискету","стол упаковки",Vector3(9.22,1.12,-28.85)],
+	"outbox":[8,"A06","Сдайте коробку","окно отправки",Vector3(9.22,1.12,-27.21)],
 	"bed":[9,"A01","Завершите смену","кровать у стола",Vector3(-6,.69,-7.26)],
 	"vent":[4,"C04","Восстановите вытяжку","привод вытяжки",Vector3(6,1.29,-20.22)],
 	"gen":[3,"C05","Запустите дизель","стойку генератора",Vector3(-6,1.29,-32.22)],
@@ -33,16 +34,18 @@ func objective(g):
 	if not s.grid or s.failure: return "grid" if s.bag[4]>0 else "store"
 	if not s.registered: return "mail"
 	if s.wells.size()<2: return "well/1" if s.wells.has(0) else "well/0"
-	return "report" if g.good_trace() else "scope"
+	if not g.ui.parcel.pending(g): return "scope"
+	return "outbox" if g.ops.data.parcel_stage==4 else "packing"
 
 func goal(g):
 	var key=objective(g)
-	if key=="report" and g.field_next()<3:
+	if key=="packing" and g.field_next()<3:
 		var i=g.field_next()
 		return {"id":"field","step":8,"code":"П","title":g.FIELD_NAMES[i],"point":g.FIELD_POINTS[i],"level":4,"room":-1,"on_route":false,"object":"прибор"}
 	var d=DESTINATIONS[key]
 	var step=d[0]
 	var title=d[2]
+	if key in ["packing","outbox"]: title=g.ui.parcel.STEPS[g.ops.data.parcel_stage]
 	if key=="well/0" and g.s.wells.size()==1:
 		step=6
 		title="Измерьте вторую скважину"
@@ -133,6 +136,8 @@ func route(g,d):
 		return waypoint(Vector3(x,1.4,z),"Пройдите через дверь "+d.code+".\nНайдите "+d.object+".")
 	var action="pc" if d.id in PC_TASKS else d.id
 	var tip="Найдите "+d.object+".\nПодойдите, наведите точку и нажмите E."
+	if action in ["packing","outbox"]:
+		return waypoint(d.point,d.title+"\nЛента выдачи остаётся для заказов.",action)
 	if focus==action:
 		tip="Нажмите E, чтобы "+{"case":"оставить вещи","pc":"открыть ГЕОС","store":"открыть склад","grid":"открыть щит","bed":"отдохнуть","server":"открыть защиту","gen":"открыть щит","pump":"открыть щит","vent":"проверить вытяжку"}.get(action,"начать замер")+".\nEsc — выйти из меню."
 	elif d.id=="pump" and s.pump:
@@ -170,7 +175,7 @@ func help_for(ui,d):
 		"pc":
 			if d.id=="mail": return ["Откройте «Почту» мышью.\nИнститут прислал задание на смену.","mail"]
 			if d.id=="scope": return ["Откройте «Сейсмограф».\nНайдите сигнал на частоте %d Гц."%s.freq,"scope"]
-			if d.id=="report": return ["Обе точки и запись готовы.\nОткройте «Отчёт».","report"]
+			if d.id in ["packing","outbox"]: return ["Закройте ГЕОС и идите в A06.","back"]
 			return ["Esc — выйти из ГЕОС.\n"+dest,"back"]
 		"store":
 			if d.id=="store":
@@ -194,20 +199,14 @@ func help_for(ui,d):
 		"well":
 			if g.life.well_fault()!="": return [g.life.well_fault(),""]
 			if d.id.begins_with("well/") and not s.wells.has(ui.index):
-				var diff=s.offset[ui.index]
-				if diff!=0:
-					return ["Доведите выход до 10.00 мВ.\nНажмите «%s 0.25 мВ». Осталось нажатий — %d."%["−" if diff>0 else "+",absi(diff)],"minus" if diff>0 else "plus"]
-				return ["Эталон совпал. Внесите замер в журнал.\nЭто точка %d из 2."%(s.wells.size()+1),"measure"]
-		"scope":
-			if d.id=="scope": return scope_help(s)
-			if d.id=="report": return ["Годная трасса уже сохранена. Esc — назад.\nПодготовьте отчёт на этом компьютере.","back"]
-		"files":
-			if d.id=="report": return ["Запись годна. Дискета не нужна.\nEsc — назад, затем «Подготовить отчёт».","back"]
-			if d.id=="scope": return ["Нужна годная запись за сегодня.\nEsc — назад, затем «Сейсмограф».","back"]
-		"report":
-			if d.id=="report": return ["Пачки с паузами — геологическое событие.\nРовный тон — техническая наводка.",""]
-		"sent":
-			if s.sent: return [("Пачки с паузами выдали сдвиг пород." if s.origin==0 else "Ровный тон выдал наводку.")+"\nДважды Esc, затем F — включить фонарь.","back"]
+				return ["Нажмите «Снять замер и записать звук».\nКалибровка автоматическая.","measure"]
+		"scope","files","report","acoustic":
+			if d.id=="scope":
+				if ui.parcel.remaining>0: return ["Идёт запись. Дождитесь конца пяти секунд.",""]
+				if ui.controls.has("choice0"): return ["Выберите тип явления.\nЕсли не уверены, нажмите «Неизвестно».",""]
+				return ["Нажмите «Записать 5 секунд».","record"]
+			return ["Esc — выйти.\n"+dest,"back"]
+		"packing": return ["Проверьте замеры и подпишите лист.","sign"]
 		"bed":
 			if s.sent: return ["Ложитесь спать. Игра сохранится.\nУтром начнётся свободная смена.","sleep"]
 		"bag","inspect": return ["1–5 — выбор. ЛКМ в игре — использовать.\nВода, паёк, батарея, аптечка, предохранитель.","back"]
@@ -218,12 +217,3 @@ func help_for(ui,d):
 		"pause": return ["В обучении время и расход запасов на паузе.\nF1 — вернуться к обычной игре.",""]
 		"settings","save","load","credits","dead","complete": return []
 	return ["Esc — вернуться.\n"+dest,"back"]
-
-func scope_help(s):
-	if not s.online: return ["Включите питание прибора.\nЗатем проверьте датчик.","online"]
-	if not s.sensor: return ["Нажмите «Датчик / тест».\nПосле проверки появится галочка.","sensor"]
-	if s.band!=int(s.freq>4): return ["Пик %d Гц не попадает в полосу.\nПереключите диапазон на %s Гц."%[s.freq,"1–4" if s.freq<=4 else "5–9"],"band"]
-	if not s.filter: return ["Пик %d Гц в полосе. Включите фильтр,\nчтобы убрать шум."%s.freq,"filter"]
-	if s.amplitude*s.gain>1.: return ["Сигнал обрезан. Смените усиление на ×1.\nАмплитуда должна быть не выше 1 мВ.","gain"]
-	if s.trace.is_empty(): return ["Запишите 3 секунды сигнала.\nИщите паузы между группами волн.","record"]
-	return ["Сохраните жёлтую трассу.\nЗапомните, есть ли на графике паузы.","save_trace"]

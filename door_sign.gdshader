@@ -5,6 +5,7 @@ uniform sampler2D sign_face : source_color, filter_linear_mipmap_anisotropic, re
 uniform sampler2D patina : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D lettering : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec2 cell;
+uniform vec2 grid = vec2(4.,6.);
 uniform float light_level = 1.;
 
 void fragment(){
@@ -15,7 +16,7 @@ void fragment(){
 	vec3 wear=texture(patina,uv*vec2(2.,1.)+cell*.25).rgb;
 	float grit=dot(wear,vec3(.45,.42,.13));
 	float right_side=step(2./3.,uv.x);
-	float printed=texture(lettering,(cell+uv)/vec2(4.,6.)).r;
+	float printed=texture(lettering,(cell+uv)/grid).r;
 	vec3 paint=mix(vec3(.042,.036,.026),vec3(.99,.95,.8),right_side);
 	vec3 c=mix(base,paint,printed);
 	c*=.74+.45*grit;

@@ -1,5 +1,5 @@
 extends RefCounted
-## desktop.gd — рабочий стол ГЕОС 98: пейзаж, 16 ярлыков, виджет вахты, панель задач.
+## desktop.gd — рабочий стол ГЕОС 98: пейзаж, ярлыки, виджет вахты, панель задач.
 
 const ICON: GDScript = preload("res://desktop_icon.gd")
 const ART: GDScript = preload("res://desktop_art.gd")
@@ -7,7 +7,8 @@ const APPS: Dictionary = {
 	"brief": "Наряд", "account": "Кошелёк", "orders": "Снабжение", "mail": "Почта",
 	"scope": "Сейсмограф", "files": "Файлы", "report": "Отчёт", "sent": "Исходящие",
 	"monitor": "Станция", "cctv": "Камера", "archive": "Архив 1974", "shell": "Консоль",
-	"chat": "Радиочат", "rpg": "Маяк", "arcade": "Лесной дозор", "stats": "Статистика"
+	"chat": "Радиочат", "rpg": "Маяк", "arcade": "Лесной дозор", "stats": "Статистика",
+	"acoustic": "Бур звука", "upgrades": "Улучшения"
 }
 const GRAY: Color = Color("c0c0c0")
 const NAVY: Color = Color("000080")
@@ -30,8 +31,9 @@ func build(ui, size: Vector2) -> void:
 
 func _icons(ui) -> void:
 	var ids: Array = APPS.keys()
-	for row: int in 4:
+	for row: int in ceili(ids.size()/4.0):
 		for col: int in 4:
+			if row*4+col>=ids.size(): break
 			var id: String = ids[row * 4 + col]
 			var b = Button.new()
 			_apply(b, {"focus_mode": Control.FOCUS_NONE, "position": Vector2(36 + col * 148, 30 + row * 114), "size": Vector2(140, 100)})
@@ -97,7 +99,8 @@ func taskbar(ui, size: Vector2) -> void:
 	_bevel(clock, true)
 
 func _menu(ui) -> Panel:
-	var m: Panel = _apply(Panel.new(), {"visible": false, "position": Vector2(6, -512), "size": Vector2(210, 512), "theme_override_styles/panel": _box(GRAY)})
+	var height=(APPS.size()+2)*28+8
+	var m: Panel = _apply(Panel.new(), {"visible": false, "position": Vector2(6, -height), "size": Vector2(210, height), "theme_override_styles/panel": _box(GRAY)})
 	_bevel(m)
 	var items: Array = []
 	for id in APPS: items.append([id,APPS[id]])

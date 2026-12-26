@@ -305,4 +305,17 @@ func sensor(x,z,action="",label=""):
 	brush(b,Vector3(0,1.35,.585),Vector3(.61,.824,.237),"ventsteel","metal")
 	panel(b,Vector3(0,1.42,.71),.483,.48,"chart" if action!="" else "monitor",true)
 	panel(b,Vector3(0,1.078,.71),.492,.113,"buttons",true)
+	if action.begins_with("well/"):
+		sound_drill(b)
 	drum(b,Vector3.UP*2.788,.229,.447,"metal")
+
+func sound_drill(root):
+	# The recorder stays inside the cylinder's existing collision bounds.
+	var deck=group_at(root,Vector3(0,.765,.61))
+	brush(deck,Vector3.ZERO,Vector3(.6,.31,.16),"steel","metal")
+	panel(deck,Vector3(-.137,0,.098),.244,.232,"console_wave",true)
+	panel(deck,Vector3(.124,.003,.098),.241,.026,"grille")
+	panel(deck,Vector3(.032,-.059,.098),.034,.017,"amber_light",true)
+	for x in [.119,.205]:
+		drum(deck,Vector3(x,-.068,.102),.031,.016,"cargo_rail").rotation.x=HALF
+	panel(deck,Vector3(.124,.075,.098),.241,.073,"buttons",true)

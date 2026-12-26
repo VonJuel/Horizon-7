@@ -751,8 +751,7 @@ func polar_test():
 			for j in 3: press("service")
 		else:
 			check(ui.page=="scanner" and ui.index==i-1,"scanner ray")
-			if d.filter_step==0: check(not ui.controls.has("log_scan"),"blocked until filter")
-			else: press("log_scan")
+			if not d.field.has(i-1): press("log_scan")
 		ui.open("")
 	check(g.field_next()==3,"field work")
 	ui.open("journal")

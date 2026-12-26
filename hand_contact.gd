@@ -49,11 +49,11 @@ func index_tip(a,i,orient):
 
 func palm(a,base,p,side,weight,load_factor):
 	# In this rig the palm normal is side * X. Y runs from pinky to index.
-	var dir=Vector3(-side*.68,-.065,-1.).normalized()
-	var across=dir.cross(Vector3.UP)*side
+	var dir=Vector3(-side*.78,.19,-1.).normalized()
+	var across=dir.cross(Vector3(0,1,.33))*side
 	var orient=a.frame(dir,across)
-	var goal=p-orient*Vector3(.021*side,-.009,.096)
-	return blend(a,base,goal,orient,-.145+load_factor*.075,weight,side)
+	var goal=p-orient*Vector3(.024*side,-.009,.086)
+	return blend(a,base,goal,orient,.06+load_factor*.10,weight,side)
 
 func repair(a,base,p,i):
 	var t=1.-a.reach
@@ -71,7 +71,7 @@ func repair(a,base,p,i):
 		var twist=Basis(Vector3.BACK,angle)
 		var tool=twist*Basis(Vector3.RIGHT,1.09)
 		var orient=a.frame(twist*Vector3(-.29,.04,-1.),-tool.z)
-		var grip=orient*Vector3(.033,-.012,.097)
+		var grip=orient*Vector3(.038,-.012,.106)
 		var goal=p+tool*((HANDLE-JAW)*SIZE)-grip
 		var result=blend(a,base,goal,orient,.91,weight,1)
 		a.wrench.basis=tool.scaled(Vector3.ONE*SIZE)
