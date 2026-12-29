@@ -19,6 +19,7 @@ var signs=[]
 var finish
 var props
 var dock
+var bot
 var polar
 var scenes={}
 var obstacles=[]
@@ -269,6 +270,16 @@ func build(game):
 	else: underground()
 	cabin()
 	populate()
+	if g.ops.data.bot_owned and level!=4: spawn_bot()
+
+func spawn_bot():
+	if bot or level==4: return
+	bot=preload("res://bot_drive.gd").new()
+	add_child(bot)
+	bot.setup(g)
+
+func _physics_process(dt):
+	if bot: bot.step(dt)
 
 func underground():
 	var length=51 if level==3 else 9

@@ -95,6 +95,15 @@ func unload(i):
 		for b in world.props.bodies.values():
 			if is_instance_valid(b) and Vector2(p.x-b.position.x,p.z-b.position.z).length()<1.: free=false
 		if not free: continue
+		if i==g.ops.BOT:
+			if not world.position_clear(p,.33): continue
+			var data=g.ops.data
+			data.bot_owned=true
+			data.bot_enabled=true
+			data.bot_floor=world.level
+			data.bot_pose=Transform3D(Basis(Vector3.UP,PI),Vector3(p.x,.012,p.z))
+			world.spawn_bot()
+			return true
 		var entry=[i,p,g.ops.data.goods.size(),world.level]
 		g.ops.data.goods.append(entry)
 		world.finish.spawn_delivery(entry)

@@ -338,6 +338,12 @@ func open(p):
 			journal_meters()
 			line(g.life.health_text(),18,"addcd4")
 			line(g.cleanup.summary(),16,gold)
+			if g.ops.data.bot_owned:
+				var status="Ждёт под землёй" if s.level==4 else ("Уборка" if g.ops.data.bot_enabled else "Пауза")
+				var buttons=row()
+				line("БАНКА-07    /    "+status,17,gold,buttons).custom_minimum_size.x=340
+				button("Остановить" if g.ops.data.bot_enabled else "Запустить",toggle_bot,buttons,s.level!=4,"toggle_bot")
+				button("Вызвать к себе",recall_bot,buttons,s.level!=4,"recall_bot")
 			var d=g.ops.data
 			if d.injury!="" or d.frost or d.illness!="": line("Аптечка лечит болезнь и обморожение от 35,6 °C. Полное лечение и обогрев в A03.",16,gold)
 			line("Бак %.1f л   •   Воздух %d%%   •   "%[s.fuel,s.air]+g.life.filter_text(),17,gold)
@@ -972,11 +978,27 @@ func orders_page():
 		if ops.PACK[i]>1: t+=" ×%d"%ops.PACK[i]
 		t+="   %d руб."%ops.PRICE[i]
 		if ops.data.cart.has(i): t+="  [%d]"%ops.data.cart[i]
+		if i==ops.BOT:
+			if ops.data.bot_owned: t="БАНКА-07   •   Куплен"
+			elif ops.data.inbox.has(i): t="БАНКА-07   •   Ждёт в A06"
 		var b=button(t,add_order.bind(i),r,n<3 and ops.data.cash>=ops.PRICE[i],"order"+str(i))
+		if i==ops.BOT:
+			b.disabled=b.disabled or not ops.bot_available()
+			b.tooltip_text="Гусеничный помощник собирает мусор в ваш мешок на этажах A–D. Управление — J."
 		b.add_theme_font_size_override("font_size",16)
 		b.custom_minimum_size.y=36
 		if i<7: b.tooltip_text="На складе C01    × %d"%g.s.stock[i]
-	line("Серые позиции недоступны. Выдача в A06, пополнение склада вручную.",16)
+	line("БАНКА-07 собирает мусор в ваш мешок на этажах A–D. Выдача в A06.",16)
+
+func toggle_bot():
+	if not g.station.bot: return
+	g.ops.data.bot_enabled=not g.ops.data.bot_enabled
+	open("journal")
+
+func recall_bot():
+	if not g.station.bot: return
+	g.station.bot.recall()
+	open("")
 
 func add_order(i):
 	g.ops.order(i)
@@ -999,7 +1021,9 @@ func receiving():
 	for i in ops.data.inbox:
 		var r=row()
 		line(ops.label(i)+" ×"+str(ops.data.inbox[i]),18,white,r).custom_minimum_size.x=330
-		if i>=7:
+		if i==ops.BOT:
+			button("Выгрузить и включить",take_delivery.bind(i,false),r,true,"take"+str(i))
+		elif i>=7:
 			button("Забрать канистру" if i==12 else "В карман" if i==11 else "В резерв C05" if i==10 else "Выгрузить",take_delivery.bind(i,false),r,true,"take"+str(i))
 		else:
 			button("В рюкзак",take_delivery.bind(i,false),r,true,"take"+str(i))

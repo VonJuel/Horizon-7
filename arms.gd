@@ -38,6 +38,9 @@ var motion=""
 var cigarette=Node3D.new()
 var ember
 var smoke
+var exhale=CPUParticles3D.new()
+var smoke_weight=0.
+var inhale=0.
 var winter=false
 var grip_weight=0.
 var load_factor=0.
@@ -256,7 +259,7 @@ func pose_bone(idx,position,rot):
 	skeleton.set_bone_pose_position(idx,local.origin)
 	skeleton.set_bone_pose_rotation(idx,local.basis.orthonormalized().get_rotation_quaternion())
 
-func pose(i,wrist,direction,up,curl):
+func pose(i,wrist,direction,up,curl,fist=0.):
 	var j=joints[i]
 	var side=2*i-1
 	# Two-link arm, elbow guided down and slightly out from the torso.
@@ -288,6 +291,8 @@ func pose(i,wrist,direction,up,curl):
 	# The handle runs from little finger to index. Bind it in palm space,
 	# so the lens, tail switch and fingers travel together throughout the draw.
 	var reverse_grip=i==1 and lamp.visible
+	var smoking=i==1 and cigarette.visible
+	var index_contact=Vector3.ZERO
 	if reverse_grip:
 		lamp.transform=Transform3D(Basis(target.z,target.x,target.y*.87),wrist+target*Vector3(.040,-.037,.102))
 	var rot=target*j.hand_frame.inverse()
@@ -302,6 +307,7 @@ func pose(i,wrist,direction,up,curl):
 		# Close the natural finger spread before wrapping a cylindrical grip.
 		if not pinch:
 			var close=1. if reverse_grip else smoothstep(.08,.64,curl)
+			if smoking and digit<2: close=1.
 			if digit==0: close*=1.-point_weight
 			var axis_digit=(rot*(rest(chain[1])-rest(chain[0]))).normalized()
 			var align=Quaternion(axis_digit,target.z)
@@ -311,7 +317,8 @@ func pose(i,wrist,direction,up,curl):
 		if not reverse_grip and not pinch and motion in ["pick","grab","door","collect"]:
 			amount+=.09*sin(PI*reach)*sin(PI*reach-digit*.42)
 		if digit==0 and i==action_side: amount=lerpf(amount,-.16,point_weight)
-		if i==0 and cigarette.visible and digit<2: amount=-.22
+		if smoking:
+			amount=[.045,.075,.54,.69,.23][digit]+curl*[.03,.02,.19,.25,.12][digit]
 		if i==0 and digit==0: amount+=.20*smoothstep(0.,1.,lifted)
 		var hinge=target.y if not pinch else (target.y*.45+target.x*side).normalized()
 		for k in 3:
@@ -320,9 +327,27 @@ func pose(i,wrist,direction,up,curl):
 					bend=Basis(target.z,FLASH_THUMB_SWING[k])*Basis(target.y,FLASH_THUMB_BEND[k])*bend
 				else:
 					bend=Basis(target.y,FLASH_WRAP[digit][k])*bend
+			elif fist>0. and not smoking:
+				var relaxed=Basis(hinge,side*amount*[.75,1.,.58][k])
+				var folded:Basis
+				if pinch:
+					folded=Basis(target.z,side*[.43,-.55,-.96][k])*Basis(target.y,side*[.32,.72,-.18][k])
+				else:
+					var fold=[1.24,1.52,.92][k]+.026*(digit-1)
+					folded=Basis(target.y,side*fold)
+				bend=relaxed.slerp(folded,fist)*bend
 			else:
 				bend=Basis(hinge,side*amount*[.75,1.,.58][k])*bend
 			pose_bone(chain[k],point,bend)
+			if smoking and k==1 and digit<2:
+				var finger=bend*(rest(chain[2])-rest(chain[1]))
+				var contact=point+finger*.39
+				if digit==0:
+					index_contact=contact
+				else:
+					# The filter points through the palm towards the lips.
+					var filter=(index_contact-contact).cross(finger).normalized()
+					cigarette.transform=Transform3D(frame(filter,index_contact-contact),(index_contact+contact)*.5)
 			if k<2: point+=bend*(rest(chain[k+1])-rest(chain[k]))
 
 func animate(g,dt,bracing):
@@ -361,7 +386,7 @@ func animate(g,dt,bracing):
 	duck=lerp(duck,clamp((1.8-g.capsule.height)*1.7,0.,1.),ease)
 	brace=move_toward(brace,1. if bracing else 0.,dt*3.6)
 	var fixing=motion in ["wrench","fuse","service"]
-	var free_right=(not holding or pick_side==0) and not bracing and not (fixing and reach>.015)
+	var free_right=(not holding or pick_side==0) and not bracing and not (fixing and reach>.015) and g.smoking<=0.
 	raise_light=move_toward(raise_light,1. if g.torch.visible and free_right else 0.,dt*(3.6 if free_right else 5.6))
 	if holding or bracing or g.smoking>0: checking=false
 	lifted=move_toward(lifted,1. if checking else 0.,dt*(2.12 if checking else 2.38))
@@ -380,8 +405,12 @@ func animate(g,dt,bracing):
 	var contact=.46 if motion=="door" else .44 if motion in ["pick","collect","use","throw","place"] else .34
 	var impulse=smoothstep(.02,contact,progress)*(1.-smoothstep(.55,1.,progress))
 	g.torch.follow(dt,g.s.battery,phase,g.gait,breath,g.opt.bob)
+	if g.torch.visible and g.smoking>0.:
+		g.torch.rotation.x-=1.35*(1.-carry)*smoothstep(0.,.22,g.smoking)
 	var stride=g.gait*g.opt.bob
 	var run=smoothstep(3.,5.5,speed)
+	var sprint=smoothstep(3.15,5.35,speed)*(1.-reading)*(1.-brace)*(1.-grip_weight)
+	sprint*=1.-smoothstep(0.,.14,reach)*(1.-smoothstep(.84,1.,reach))
 	var settle=sin(breath)*.0038+.0011*sin(2.*breath-.64)
 	var bounce=(.005+.004*run)*stride*cos(phase*2.-.52)
 	var dark=not g.power() or not g.s.lights[g.s.level] or (g.s.outage and abs(g.body.position.x)<2.)
@@ -396,7 +425,15 @@ func animate(g,dt,bracing):
 	field.ambient_light_energy=.09 if dark else .44
 	cone.light_energy=.18*g.torch.light_energy/g.torch.E_MAIN
 	lamp.visible=raise_light>.15
-	cone.visible=g.torch.visible
+	cone.visible=g.torch.visible and lamp.visible
+	var t=9.-g.smoking
+	var smoking=g.smoking>0. and not holding and not bracing and reach<=0. and not g.driving() and raise_light<=0.
+	smoke_weight=move_toward(smoke_weight,1. if smoking else 0.,dt*4.5)
+	cigarette.visible=smoking and t>.19 and g.smoking>.12
+	smoke.emitting=cigarette.visible
+	exhale.emitting=smoking and t>6.45 and t<7.54
+	inhale=smoothstep(4.21,5.12,t)*(1.-smoothstep(6.2,7.18,t))
+	ember.material_override.albedo_color=Color("ac4621").lerp(Color("ffde80"),inhale*(.96+.04*sin(24.*t)))
 	if g.driving():
 		var q=g.station.polar.quad
 		var eye=Vector3(0,1.56,.24)
@@ -431,6 +468,21 @@ func animate(g,dt,bracing):
 		var forward=Vector3(-side*(.16+.18*run),-.54+.64*run+.11*wave,-.84)
 		var up=Vector3(-side,.13 if i==0 else .48,.18)
 		var curl=.29+.026*sin(breath+.18*side)+.25*run+.045*wave
+		# The elbow leads the rising wrist. Let the knuckles follow a little
+		# later, tracing a loop instead of retracing the same line on return.
+		var fist=sprint*(1.-carry if i==1 else 1.)
+		if i==1: fist*=1.-smoke_weight
+		if fist>0.:
+			var amplitude=minf(1.16,stride*1.23)
+			var lift=side*cos(cycle-.08)*amplitude
+			var trail=side*sin(cycle-.08)*amplitude
+			var apex=side*cos(cycle-.27)*amplitude
+			var pump=Vector3(side*(.239-.035*lift+.012*trail),-.267+.114*lift+.006*side,-.274-.072*lift+.028*trail)
+			pump+=lag+Vector3(-sway.x*.48,settle+bounce*.55+sway.y*.42,0.)
+			wrist=wrist.lerp(pump,fist)
+			forward=forward.lerp(Vector3(-side*(.38+.14*apex),.22+.18*apex,-.82),fist)
+			up=up.lerp(Vector3(-side*(.12+.12*trail),1.,.12),fist)
+			curl=lerpf(curl,1.05,fist)
 		var busy=i==action_side
 		if busy and motion in ["use","drop"]:
 			var a=impulse
@@ -465,6 +517,7 @@ func animate(g,dt,bracing):
 		if i==1 and raise_light>0.:
 			var grip=Vector3(.286-sway.x*.68,-.148+settle+swing*.18+sway.y*.4+bounce,-.438-swing*.31)+lag*.72
 			grip+=Vector3(.012,-.041,.036)*run
+			grip+=Vector3(-.014*wave,.018*wave,-.013*wave)*sprint
 			grip+=Vector3(.051,-.055,.009)*reading
 			wrist=wrist.lerp(grip,carry)
 			wrist+=Vector3(.045,-.041,.049)*4.*carry*(1.-carry)
@@ -475,19 +528,21 @@ func animate(g,dt,bracing):
 			var drawn=frame(forward,up).slerp(grip_frame,smoothstep(.0,.48,raise_light))
 			up=drawn.y
 			forward=drawn.z
-		if i==0:
-			cigarette.visible=g.smoking>0. and not holding and brace<.1 and reach<.04
-			if cigarette.visible:
-				var t=9.-g.smoking
-				var puff=smoothstep(.6,1.84,t)*(1.-smoothstep(2.64,3.63,t))+smoothstep(4.85,6.09,t)*(1.-smoothstep(6.91,7.97,t))
-				var blend=smoothstep(0.,.56,t)*smoothstep(0.,.64,g.smoking)
-				wrist=wrist.lerp(Vector3(-.168,-.134+settle,-.34).lerp(Vector3(-.072,-.052,-.138),puff),blend)
-				forward=Vector3(.52,.49,-.57)
-				up=Vector3(.45,.8,.32)
-				curl=.16
-				ember.material_override.albedo_color=Color("ac4621").lerp(Color("fff781"),puff)
-				smoke.emitting=true
-			else: smoke.emitting=false
+		if i==1 and cigarette.visible:
+			var blend=smoothstep(.2,1.25,t)*smoothstep(.13,.93,g.smoking)*smoothstep(0.,1.,smoke_weight)
+			var roll=smoothstep(1.36,2.72,t)*(1.-smoothstep(2.94,4.47,t))
+			var tap=smoothstep(7.36,7.58,t)-1.45*smoothstep(7.58,7.72,t)+.45*smoothstep(7.72,8.03,t)
+			var arc=4.*inhale*(1.-inhale)
+			var low=Vector3(.257+.03*sin(1.8*t),-.143+settle+.015*tap,-.316-.036*roll)
+			low+=lag*.55+Vector3(-sway.x*.34,bounce*.65+sway.y*.32,-swing*.18)
+			var lips=Vector3(.165,-.095+.28*settle,-.11)
+			wrist=wrist.lerp(low.lerp(lips,inhale)+Vector3(-.027,.012,-.02)*arc,blend)
+			var aim=Vector3(-.9,.18+.31*tap,-.45).lerp(Vector3(-1,.14,-.08),inhale)
+			var palm=frame(aim,Vector3.UP).rotated(aim.normalized(),.91-2.04*roll-.94*inhale-.2*tap)
+			var draw=frame(forward,up).slerp(palm,smoothstep(.0,.65,blend))
+			up=draw.y
+			forward=draw.z
+			curl=.25+.65*roll+.24*inhale+.18*tap
 		if i==0 and reading>0.:
 			wrist=wrist.lerp(Vector3(.012,.006+settle,-.285),reading)
 			var arc_scale=.36 if fixing and reach>0. else 1.
@@ -497,12 +552,7 @@ func animate(g,dt,bracing):
 			forward=read_frame.z
 			up=read_frame.y
 			curl=lerpf(curl,.63,reading)
-		pose(i,wrist,forward,up,curl)
-		if i==0 and cigarette.visible:
-			var index=rig*skeleton.get_bone_global_pose(joints[0].fingers[0][2]).origin
-			var middle=rig*skeleton.get_bone_global_pose(joints[0].fingers[1][2]).origin
-			cigarette.position=(index+middle)*.5
-			cigarette.rotation=Vector3(.14,-.97,.08)
+		pose(i,wrist,forward,up,curl,fist)
 
 func item_action(i):
 	if held_item: held_item.queue_free()
@@ -558,3 +608,21 @@ func make_cigarette():
 	smoke.scale_amount_min=.25
 	smoke.color_ramp=Gradient.new()
 	smoke.color_ramp.colors=PackedColorArray([Color.WHITE,Color(1,1,1,0)])
+	view.add_child(exhale)
+	exhale.emitting=false
+	exhale.position=Vector3(0,-.078,-.09)
+	exhale.amount=70
+	exhale.lifetime=1.35
+	exhale.direction=Vector3(-.22,.14,-1.)
+	exhale.initial_velocity_min=.37
+	exhale.initial_velocity_max=.55
+	exhale.gravity=Vector3(-.065,.16,0)
+	exhale.spread=15.
+	exhale.mesh=smoke.mesh
+	exhale.color_ramp=Gradient.new()
+	exhale.color_ramp.colors=PackedColorArray([Color(1,1,1,0),Color(1,1,1,.92),Color(1,1,1,0)])
+	exhale.color_ramp.offsets=PackedFloat32Array([0.,.24,1.])
+	exhale.scale_amount_curve=Curve.new()
+	exhale.scale_amount_curve.max_value=5.
+	exhale.scale_amount_curve.add_point(Vector2(0.,.52))
+	exhale.scale_amount_curve.add_point(Vector2(1.,4.85))

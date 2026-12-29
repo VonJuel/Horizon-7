@@ -14,8 +14,9 @@ const JOBS=[
 	["Осмотр после толчков","Погас свет, остановился насос. Верните реле и насос в рабочее состояние. Проверьте вторую скважину.",["light","pump","well1"]]
 ]
 const CHECKS={"report":"A06     Сдать коробку с дискетой","received":"A06     Принять груз","archive":"B03     Прочитать дело 1974 года","disk":"ГЕОС    Записать годную трассу на дискету","pump":"C03     Осмотреть работающий насос","vent":"C04     Осмотреть работающую вытяжку","well0":"D01     Внести замер в журнал","well1":"D02     Внести замер в журнал","well2":"D03     Внести замер в журнал","moved":"A06     Поставить ящик в зону приёмки","fuel":"C05     Заправить бак","diesel":"C05     Проверить работающий дизель","trace2":"ГЕОС    Сохранить запись канала 2","battery":"A06     Принять батарею","fuse":"A06     Принять предохранитель","light":"C01     Восстановить освещение коридора"}
-const PACK=[3,3,2,1,4,1,2,1,1,1,1,1,1]
-const EXTRA=["Рабочее кресло","Бочка","Ящик инструментов","Дизтопливо 50 л","Сигареты 20 шт.","Бензин • канистра 5 л"]
+const BOT=13
+const PACK=[3,3,2,1,4,1,2,1,1,1,1,1,1,1]
+const EXTRA=["Рабочее кресло","Бочка","Ящик инструментов","Дизтопливо 50 л","Сигареты 20 шт.","Бензин • канистра 5 л","Бот БАНКА-07"]
 const NEWS=["Станция принята. Проверьте почту в B01.","В грузовой шлюз A06 поступила пробная партия.","Отключилось реле освещения. Сброс в C01.","Вытяжка остановилась. Проверьте C04.","Ушёл ноль на датчиках D01 и D03.","В A06 требуется разгрузить ящики.","Утечка топлива в C05. Запас на исходе.","Сигнал сместился в верхнюю полосу частот.","Предупреждение института о подземных толчках.","Землетрясение! Повреждены реле и насос."]
 var data={}
 var g
@@ -36,6 +37,10 @@ func reset(saved={}):
 	data.samples=[]
 	data.parcel_stage=0
 	data.disk_index=-1
+	data.bot_owned=false
+	data.bot_enabled=false
+	data.bot_floor=-1
+	data.bot_pose=Transform3D.IDENTITY
 	data.merge(saved,true)
 	pulse=0.
 	phase=0.
@@ -84,7 +89,10 @@ func eta():
 	if g.tutorial: return "Доставка после сна или возобновления времени по F1."
 	return "До разгрузки в A06 около %d мин. по часам станции."%maxi(1,ceili(data.due-g.s.time))
 
-const PRICE = [120, 180, 140, 350, 160, 450, 100, 650, 400, 800, 550, 180, 260]
+const PRICE = [120, 180, 140, 350, 160, 450, 100, 650, 400, 800, 550, 180, 260, 1800]
+
+func bot_available():
+	return not (data.bot_owned or data.cart.has(BOT) or data.inbox.has(BOT))
 const BONUS = 700
 
 
@@ -97,6 +105,7 @@ func post(amount: int, reason: String) -> void:
 
 
 func order(i: int) -> void:
+	if i==BOT and not bot_available(): return
 	if i < 0 or i >= PACK.size():
 		return
 	if not g.power():
@@ -157,7 +166,12 @@ func arrive():
 
 func receive(i,stock=false):
 	if data.inbox.get(i,0)<1: return
-	if i==12: data.cans+=5.
+	if i==BOT:
+		if not g.station.dock or not g.power() or data.bot_owned: return
+		if not g.station.dock.unload(i):
+			g.notify("Освободите место перед лентой")
+			return
+	elif i==12: data.cans+=5.
 	elif i==11: data.smokes+=20
 	elif i==10: data.diesel+=50.
 	elif i>=7:
@@ -172,6 +186,9 @@ func receive(i,stock=false):
 	if i==2: mark("battery")
 	if i==4: mark("fuse")
 	g.play("ammopickup2",null,-14.)
+	if i==BOT:
+		g.notify("БАНКА-07   /   Уборка включена   •   Управление в журнале J")
+		return
 	g.notify(label(i)+"   /   "+("Запас бензина   %.1f л"%data.cans if i==12 else "В кармане" if i==11 else "Резерв C05" if i==10 else "Перед лентой" if i>=7 else ("На складе" if stock else "В рюкзаке")))
 
 func morning():

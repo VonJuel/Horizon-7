@@ -1,6 +1,6 @@
 extends RefCounted
 
-const NAMES := ["help", "status", "sanity", "calm", "hp", "storm", "goto", "vision"]
+const NAMES := ["help", "status", "money", "sanity", "calm", "hp", "storm", "goto", "vision"]
 
 func run(g, text: String) -> String:
 	var w := text.to_lower().split(" ", false)
@@ -9,9 +9,15 @@ func run(g, text: String) -> String:
 	var cmd: String = w[0]
 	if cmd in ["help","status"] and w.size()!=1: return "Используйте "+cmd+" без аргументов"
 	if cmd == "help":
-		return "help, status — справка и состояние\nsanity N, calm N (0..100), hp N (1..100)\nstorm N (0..600 сек)\ngoto A01..D06 | goto A|B|C|D|surface|city\nvision rear|door|front|off"
+		return "help, status — справка и состояние\nmoney — добавить 10 000 руб.   money N — добавить N руб.\nsanity N, calm N (0..100), hp N (1..100)\nstorm N (0..600 сек)\ngoto A01..D06 | goto A|B|C|D|surface|city\nvision rear|door|front|off"
 	elif cmd == "status":
-		return "Рассудок %.1f   Спокойствие %.1f   Здоровье %.1f\nЭтаж %s    %s    %s" % [g.ops.data.sanity,100.-g.s.stress,g.s.hp,"ABCDП"[g.s.level],g.clock_text(),g.climate.condition]
+		return "Рассудок %.1f   Спокойствие %.1f   Здоровье %.1f   Баланс %d руб.\nЭтаж %s    %s    %s" % [g.ops.data.sanity,100.-g.s.stress,g.s.hp,g.ops.data.cash,"ABCDП"[g.s.level],g.clock_text(),g.climate.condition]
+	elif cmd == "money":
+		var n: int = _num(w, 1, 1000000) if w.size() > 1 else 10000
+		if n < 0:
+			return "money N — укажите целую сумму от 1 до 1 000 000 руб."
+		g.ops.post(n, "Консоль разработчика")
+		return "Начислено %d руб.   Баланс %d руб." % [n, g.ops.data.cash]
 	elif cmd == "sanity":
 		var n := _num(w, 0, 100)
 		if n < 0:
